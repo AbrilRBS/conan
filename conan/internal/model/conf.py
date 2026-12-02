@@ -659,18 +659,33 @@ class ConfDefinition:
 
     def get_conanfile_conf(self, ref, is_consumer=False, read_only=False):
         """ computes package-specific Conf
+        The first time a reference is seen, only its matching confs are cached, and a new composed
+        Conf is returned, so references that appear once don't pay an extra copy. If seen again,
+        the composed Conf is cached, and copies of it are returned (the conanfile can modify it),
+        unless ``read_only``
         """
         # the revision (repr_notime) can be matched too by the patterns
         key = (ref.repr_notime() if ref else None, is_consumer)
-        result = self._conanfile_confs.get(key)
-        if result is None:
-            result = Conf()
-            for pattern, conf in self._pattern_confs.items():
-                if pattern is None or ref_matches(ref, pattern, is_consumer):
-                    # Latest declared has priority, copy() necessary to not destroy data
-                    result = conf.copy().compose_conf(result)
-            self._conanfile_confs[key] = result
-        return result if read_only else result.copy()
+        cached = self._conanfile_confs.get(key)
+        if cached is None:
+            matching = [conf for pattern, conf in self._pattern_confs.items()
+                        if pattern is None or ref_matches(ref, pattern, is_consumer)]
+            if not read_only:
+                self._conanfile_confs[key] = matching
+                return self._compose_confs(matching)
+            cached = matching
+        if isinstance(cached, list):
+            cached = self._compose_confs(cached)
+            self._conanfile_confs[key] = cached
+        return cached if read_only else cached.copy()
+
+    @staticmethod
+    def _compose_confs(confs):
+        result = Conf()
+        for conf in confs:
+            # Latest declared has priority, copy() necessary to not destroy data
+            result = conf.copy().compose_conf(result)
+        return result
 
     def update_conf_definition(self, other):
         """
