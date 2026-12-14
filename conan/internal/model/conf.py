@@ -264,12 +264,18 @@ class _ConfValue:
         return {name: _value}
 
     def update(self, value):
-        assert self._value_type is dict, "Only dicts can be updated"
-        assert isinstance(value, dict), "Only dicts can update"
+        if self._value_type is not dict:
+            raise ConanException(f"Only dict-like values can be updated, '{self.name}' "
+                                 f"is not a dict")
+        if not isinstance(value, dict):
+            raise ConanException(f"Only dicts can update the dict value of '{self.name}'")
         self._value.update(value)
 
     def remove(self, value):
         if self._value_type is list:
+            if value not in self._value:
+                raise ConanException(f"Cannot remove '{value}' from '{self.name}': "
+                                     f"it is not in the list")
             self._value.remove(value)
         elif self._value_type is dict:
             self._value.pop(value, None)

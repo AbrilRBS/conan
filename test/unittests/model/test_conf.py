@@ -4,7 +4,7 @@ import pytest
 
 from conan.api.model import RecipeReference
 from conan.errors import ConanException
-from conan.internal.model.conf import ConfDefinition
+from conan.internal.model.conf import ConfDefinition, Conf
 
 
 @pytest.fixture()
@@ -274,6 +274,30 @@ def test_compose_conf_dict_updates():
     c.update_conf_definition(c2)
     assert c.dumps() == ("user.company:mydict={'2': 'b'}\n"
                          "user.company:mydict2={'1': 'a', '2': 'b'}\n")
+
+
+def test_conf_update_wrong_types():
+    c = Conf()
+    c.define("user.company:scalar", 1)
+    c.append("user.company:list", 1)
+    c.update("user.company:dict", {"a": 1})
+    for name in ("user.company:scalar", "user.company:list"):
+        with pytest.raises(ConanException, match="Only dict-like values can be updated"):
+            c.update(name, {"a": 1})
+    with pytest.raises(ConanException, match="Only dicts can update"):
+        c.update("user.company:dict", ["a"])
+    with pytest.raises(ConanException, match="Only dicts can update"):
+        c.update("user.company:new", "a")
+    assert c.get("user.company:dict") == {"a": 1}
+
+
+def test_conf_remove_missing_list_item():
+    c = Conf()
+    c.append("user.company:list", 1)
+    with pytest.raises(ConanException, match="Cannot remove '2' from 'user.company:list'"):
+        c.remove("user.company:list", 2)
+    c.remove("user.company:list", 1)
+    assert c.get("user.company:list") == []
 
 
 def test_compose_conf_numbers():
