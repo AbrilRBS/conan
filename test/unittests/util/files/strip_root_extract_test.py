@@ -1,3 +1,4 @@
+import io
 import os
 import platform
 import tarfile
@@ -109,6 +110,38 @@ class TestZipExtractPlain:
         with pytest.raises(ConanException) as e:
             unzip(ConanFileMock(), zip_file, destination=extract_folder, strip_root=True)
         assert "The zip file contains a file in the root" in str(e)
+
+
+    def test_invalid_flat_common_name_prefix(self):
+        tmp_folder = temp_folder()
+        with chdir(tmp_folder):
+            save(os.path.join(tmp_folder, "foo-1", "file1"), "")
+            save(os.path.join(tmp_folder, "foo-2", "file2"), "")
+
+        zip_folder = temp_folder()
+        zip_file = os.path.join(zip_folder, "file.zip")
+        self._zipdir(tmp_folder, zip_file)
+
+        extract_folder = temp_folder()
+        with pytest.raises(ConanException) as e:
+            unzip(ConanFileMock(), zip_file, destination=extract_folder, strip_root=True)
+        assert "The zip file contains more than 1 folder in the root" in str(e)
+        assert not os.path.exists(os.path.join(extract_folder, "file1"))
+
+    def test_invalid_flat_multiple_files(self):
+        tmp_folder = temp_folder()
+        with chdir(tmp_folder):
+            save(os.path.join(tmp_folder, "file1"), "")
+            save(os.path.join(tmp_folder, "file2"), "")
+
+        zip_folder = temp_folder()
+        zip_file = os.path.join(zip_folder, "file.zip")
+        self._zipdir(tmp_folder, zip_file)
+
+        extract_folder = temp_folder()
+        with pytest.raises(ConanException) as e:
+            unzip(ConanFileMock(), zip_file, destination=extract_folder, strip_root=True)
+        assert "in the root" in str(e)
 
 
 class TestTarExtractPlain:
@@ -282,6 +315,38 @@ class TestTarExtractPlain:
         with pytest.raises(ConanException) as e:
             unzip(ConanFileMock(), tgz_file, destination=extract_folder, strip_root=True)
         assert "Can't untar a tgz containing files in the root with strip_root enabled" in str(e)
+
+
+    def test_invalid_flat_common_name_prefix(self):
+        tgz_file = os.path.join(temp_folder(), "file.tar.gz")
+        with open(tgz_file, "wb") as tgz_handle:
+            tgz = gzopen_without_timestamps("name", fileobj=tgz_handle)
+            for name in ("foo/file1", "foobar/file2"):
+                tgz.addfile(tarfile.TarInfo(name=name), fileobj=None)
+            tgz.close()
+
+        extract_folder = temp_folder()
+        with pytest.raises(ConanException) as e:
+            untargz(tgz_file, destination=extract_folder, strip_root=True)
+        assert "The tgz file contains more than 1 folder in the root" in str(e)
+
+    @pytest.mark.skipif(platform.system() == "Windows", reason="Symlinks need privileges")
+    def test_symlink_target_starting_with_root_name(self):
+        tgz_file = os.path.join(temp_folder(), "file.tar.gz")
+        with open(tgz_file, "wb") as tgz_handle:
+            tgz = gzopen_without_timestamps("name", fileobj=tgz_handle)
+            info = tarfile.TarInfo(name="libfoo/libfoo.so.1")
+            tgz.addfile(info, fileobj=io.BytesIO(b""))
+            link = tarfile.TarInfo(name="libfoo/libfoo.so")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "libfoo.so.1"
+            tgz.addfile(link)
+            tgz.close()
+
+        extract_folder = temp_folder()
+        untargz(tgz_file, destination=extract_folder, strip_root=True)
+        assert os.readlink(os.path.join(extract_folder, "libfoo.so")) == "libfoo.so.1"
+        assert os.path.exists(os.path.join(extract_folder, "libfoo.so"))
 
 
 def _compress_root_folder(folder, tgz_path, root_folder_name="root"):

@@ -404,10 +404,11 @@ def unzip(conanfile, filename, destination=".", keep_permissions=False, pattern=
                         if not any(fnmatch(zi.filename, pat) for pat in excludes)]
         if strip_root:
             names = [zi.filename.replace("\\", "/") for zi in zip_info]
-            common_folder = os.path.commonprefix(names).split("/", 1)[0]
-            if not common_folder and len(names) > 1:
+            roots = {name.split("/", 1)[0] for name in names}
+            if len(roots) > 1:
                 raise ConanException("The zip file contains more than 1 folder in the root")
-            if len(names) == 1 and len(names[0].split("/", 1)) == 1:
+            common_folder = roots.pop() if roots else ""
+            if any("/" not in name for name in names):
                 raise ConanException("The zip file contains a file in the root")
             # Remove the directory entry if present
             # Note: The "zip" format contains the "/" at the end if it is a directory
@@ -473,12 +474,12 @@ def untargz(filename, destination=".", pattern=None, strip_root=False, extract_f
                             common_folder = splits[0]  # Find the root folder
                         else:
                             raise ConanException("Can't untar a tgz containing files in the root with strip_root enabled")
-                    if not name.startswith(common_folder):
+                    if name != common_folder and not name.startswith(common_folder + "/"):
                         raise ConanException("The tgz file contains more than 1 folder in the root")
                     # Adjust the member's name for extraction
                     member.name = name[len(common_folder) + 1:]
                     member.path = member.name
-                    if member.linkpath and member.linkpath.startswith(common_folder):
+                    if member.islnk() and member.linkpath.startswith(common_folder + "/"):
                         # https://github.com/conan-io/conan/issues/11065
                         member.linkpath = member.linkpath[len(common_folder) + 1:].replace("\\", "/")
                         member.linkname = member.linkpath
