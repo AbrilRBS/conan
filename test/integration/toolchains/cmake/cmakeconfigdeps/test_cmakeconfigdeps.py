@@ -2385,7 +2385,7 @@ class TestCmakeConfigProperties:
         tc.run("install --requires=pkg/1.0 -g CMakeConfigDeps")
         ver = tc.load("widgets-config-version.cmake")
         assert 'set(PACKAGE_VERSION "88.1.2")' in ver
-        assert "PACKAGE_FIND_VERSION_MAJOR STREQUAL CVF_VERSION_MAJOR" in ver
+        assert "REQUESTED_VERSION_NO_TWEAK STREQUAL CVF_VERSION_NO_TWEAK" in ver
 
     def test_cmake_component_properties_build_modules_extra_variables_prefixes(self):
         """Per-file ``properties``: build modules, extra CMake variables, legacy prefixes."""

@@ -36,6 +36,26 @@ class ConfigVersionTemplate(CMakeDepsFileTemplate):
     template = textwrap.dedent("""\
             set(PACKAGE_VERSION "{{ version }}")
 
+            {% if policy == "ExactVersion" %}
+            if("{{ version }}" MATCHES "^([0-9]+)\\\\.([0-9]+)\\\\.([0-9]+)")
+                set(CVF_VERSION_NO_TWEAK "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+            else()
+                set(CVF_VERSION_NO_TWEAK "{{ version }}")
+            endif()
+            if(PACKAGE_FIND_VERSION MATCHES "^([0-9]+)\\\\.([0-9]+)\\\\.([0-9]+)")
+                set(REQUESTED_VERSION_NO_TWEAK "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+            else()
+                set(REQUESTED_VERSION_NO_TWEAK "${PACKAGE_FIND_VERSION}")
+            endif()
+            if(REQUESTED_VERSION_NO_TWEAK STREQUAL CVF_VERSION_NO_TWEAK)
+                set(PACKAGE_VERSION_COMPATIBLE TRUE)
+            else()
+                set(PACKAGE_VERSION_COMPATIBLE FALSE)
+            endif()
+            if(PACKAGE_FIND_VERSION STREQUAL PACKAGE_VERSION)
+                set(PACKAGE_VERSION_EXACT TRUE)
+            endif()
+            {% else %}
             if(PACKAGE_VERSION VERSION_LESS PACKAGE_FIND_VERSION)
                 set(PACKAGE_VERSION_COMPATIBLE FALSE)
             else()
@@ -54,7 +74,7 @@ class ConfigVersionTemplate(CMakeDepsFileTemplate):
                     set(PACKAGE_VERSION_COMPATIBLE FALSE)
                 endif()
                 {% elif policy == "SameMinorVersion" %}
-                if("{{ version }}" MATCHES "^([0-9]+)\\.([0-9]+)")
+                if("{{ version }}" MATCHES "^([0-9]+)\\\\.([0-9]+)")
                     set(CVF_VERSION_MAJOR "${CMAKE_MATCH_1}")
                     set(CVF_VERSION_MINOR "${CMAKE_MATCH_2}")
                 else()
@@ -67,27 +87,11 @@ class ConfigVersionTemplate(CMakeDepsFileTemplate):
                 else()
                   set(PACKAGE_VERSION_COMPATIBLE FALSE)
                 endif()
-                {% elif policy == "ExactVersion" %}
-                if("{{ version }}" MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
-                    set(CVF_VERSION_MAJOR "${CMAKE_MATCH_1}")
-                    set(CVF_VERSION_MINOR "${CMAKE_MATCH_2}")
-                    set(CVF_VERSION_MINOR "${CMAKE_MATCH_3}")
-                else()
-                    set(CVF_VERSION_MAJOR "{{ version }}")
-                    set(CVF_VERSION_MINOR "")
-                    set(CVF_VERSION_PATCH "")
-                endif()
-                if((PACKAGE_FIND_VERSION_MAJOR STREQUAL CVF_VERSION_MAJOR) AND
-                    (PACKAGE_FIND_VERSION_MINOR STREQUAL CVF_VERSION_MINOR) AND
-                    (PACKAGE_FIND_VERSION_PATCH STREQUAL CVF_VERSION_PATCH))
-                  set(PACKAGE_VERSION_COMPATIBLE TRUE)
-                else()
-                  set(PACKAGE_VERSION_COMPATIBLE FALSE)
-                endif()
                 {% endif %}
 
                 if(PACKAGE_FIND_VERSION STREQUAL PACKAGE_VERSION)
                     set(PACKAGE_VERSION_EXACT TRUE)
                 endif()
             endif()
+            {% endif %}
             """)

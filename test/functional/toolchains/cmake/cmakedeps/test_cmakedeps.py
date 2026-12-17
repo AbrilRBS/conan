@@ -267,6 +267,43 @@ def test_cmake_config_version_compat_rejected(policy):
 
 
 @pytest.mark.tool("cmake")
+def test_cmake_config_version_compat_accepted():
+    conanfile = textwrap.dedent("""
+        from conan import ConanFile
+
+        class Test(ConanFile):
+            def package_info(self):
+                self.cpp_info.set_property("cmake_config_version_compat", "{}")
+        """)
+    client = TestClient()
+    client.save({"exact/conanfile.py": conanfile.format("ExactVersion"),
+                 "minor/conanfile.py": conanfile.format("SameMinorVersion")})
+    client.run("create exact --name=exactpkg --version=1.2.3.4")
+    client.run("create minor --name=minorpkg --version=123")
+    client.run("install --requires=exactpkg/1.2.3.4 --requires=minorpkg/123 "
+               "-g CMakeDeps -g CMakeToolchain")
+    toolchain = os.path.join(client.current_folder, "conan_toolchain.cmake")
+    cases = [("exactpkg 1.2.3", True),
+             ("exactpkg 1.2.3.5", True),
+             ("exactpkg 1.2.3.4 EXACT", True),
+             ("exactpkg 1.2.4", False),
+             ("exactpkg 1.2", False),
+             ("exactpkg 1.2.3 EXACT", False),
+             ("minorpkg 123", True),
+             ("minorpkg 1.3", False)]
+    for i, (request, found) in enumerate(cases):
+        client.save({"CMakeLists.txt": textwrap.dedent(f"""
+            cmake_minimum_required(VERSION 3.15)
+            project(consumer NONE)
+            find_package({request} CONFIG REQUIRED)
+            """)})
+        client.run_command(f'cmake . -B build{i} -DCMAKE_TOOLCHAIN_FILE="{toolchain}" '
+                           '-DCMAKE_BUILD_TYPE=Release', assert_error=not found)
+        if not found:
+            assert "considered but not accepted" in client.out
+
+
+@pytest.mark.tool("cmake")
 def test_system_libs_components_no_libs():
     """If the recipe doesn't declare cpp_info.libs then the target with the system deps, frameworks
        and transitive deps has to be linked to the component target"""
