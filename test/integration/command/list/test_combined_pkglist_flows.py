@@ -387,6 +387,45 @@ class TestPkgListMerge:
         )
         assert "conan list --graph graph.json --format=json > pkglist.json" in c.out
 
+    def test_merge_error_entries(self):
+        c = TestClient(default_server_user=True)
+        c.save({"conanfile.py": GenConanfile("pkg", "1.0")})
+        c.run("create .")
+        c.run("list pkg/1.0 --format=json", redirect_stdout="ok.json")
+        c.run("list nonexist/1.0 --format=json", redirect_stdout="err.json")
+        c.run("list nonexist/1.0 -r=default --format=json", redirect_stdout="remote_err.json")
+
+        for lists in ("-l ok.json -l err.json", "-l err.json -l ok.json"):
+            c.run(f"pkglist merge {lists} -l remote_err.json --format=json")
+            merged = json.loads(c.stdout)
+            assert "pkg/1.0" in merged["Local Cache"]
+            assert "error" not in merged["Local Cache"]
+            assert merged["default"] == {"error": "Recipe 'nonexist/1.0' not found"}
+
+        c.run("pkglist merge -l err.json -l err.json --format=json")
+        assert json.loads(c.stdout) == {"Local Cache": {"error": "Recipe 'nonexist/1.0' not found"}}
+
+
+class TestPkgListErrorEntries:
+    @pytest.mark.parametrize("command", ["remove --list=err.json -c",
+                                         "upload --list=err.json -r=default -c",
+                                         "pkglist find-remote err.json",
+                                         "cache save --list=err.json",
+                                         "cache check-integrity --list=err.json"])
+    def test_local_cache_error(self, command):
+        c = TestClient(default_server_user=True)
+        c.run("list nonexist/1.0 --format=json", redirect_stdout="err.json")
+        c.run(command, assert_error=True)
+        assert ("ERROR: The package list for 'Local Cache' contains an error: "
+                "Recipe 'nonexist/1.0' not found") in c.out
+
+    def test_remote_error(self):
+        c = TestClient(default_server_user=True)
+        c.run("list nonexist/1.0 -r=default --format=json", redirect_stdout="err.json")
+        c.run("download --list=err.json -r=default", assert_error=True)
+        assert ("ERROR: The package list for 'default' contains an error: "
+                "Recipe 'nonexist/1.0' not found") in c.out
+
 
 class TestDownloadUpload:
     @pytest.fixture()

@@ -21,9 +21,13 @@ class MultiPackagesList:
 
     def __getitem__(self, name):
         try:
-            return self.lists[name]
+            result = self.lists[name]
         except KeyError:
             raise ConanException(f"'{name}' doesn't exist in package list")
+        if not isinstance(result, PackagesList):
+            raise ConanException(f"The package list for '{name}' contains an error: "
+                                 f"{result.get('error')}")
+        return result
 
     def add(self, name, pkg_list):
         self.lists[name] = pkg_list
@@ -38,7 +42,14 @@ class MultiPackagesList:
 
     def merge(self, other):
         for k, v in other.lists.items():
-            self.lists.setdefault(k, PackagesList()).merge(v)
+            current = self.lists.get(k)
+            if not isinstance(v, PackagesList):
+                if current is None:
+                    self.lists[k] = v
+            elif isinstance(current, PackagesList):
+                current.merge(v)
+            else:
+                self.lists[k] = copy.deepcopy(v)
 
     @staticmethod
     def load(file):
