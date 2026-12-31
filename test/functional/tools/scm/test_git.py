@@ -1,6 +1,7 @@
 import os
 import platform
 import re
+import subprocess
 import textwrap
 
 import pytest
@@ -163,6 +164,60 @@ class TestGitBasicCapture:
         c.save({"españa.txt": "new"})
         c.run("export .")
         assert "pkg/0.1: DIRTY: False" in c.out
+
+    @pytest.mark.parametrize("filename, excluded, dirty", [
+        ("one\u2028two.txt", "one\u2028two.txt", False),
+        ("one\u0085two.txt", "one\u0085two.txt", False),
+        ("one\u2028two.txt", "other.txt", True),
+        ("\u3000file.txt", "\u3000file.txt", False),
+        ("file.txt\u3000", "file.txt\u3000", False),
+        ("\u3000file.txt", "file.txt", True),
+        ("file.txt\u3000", "file.txt", True)])
+    def test_git_excluded_unicode_separators(self, filename, excluded, dirty):
+        conanfile = textwrap.dedent(f"""
+            from conan import ConanFile
+            from conan.tools.scm import Git
+
+            class Pkg(ConanFile):
+                name = "pkg"
+                version = "0.1"
+
+                def export(self):
+                    git = Git(self, self.recipe_folder, excluded=[{ascii(excluded)}])
+                    self.output.info(f"DIRTY: {{git.is_dirty()}}")
+            """)
+        c = TestClient()
+        c.save({"conanfile.py": conanfile})
+        c.init_git_repo()
+        c.save({filename: "new"})
+        c.run("export .")
+        assert f"pkg/0.1: DIRTY: {dirty}" in c.out
+
+    def test_git_non_utf8_filename(self):
+        conanfile = textwrap.dedent("""
+            from conan import ConanFile
+            from conan.tools.scm import Git
+
+            class Pkg(ConanFile):
+                name = "pkg"
+                version = "0.1"
+
+                def export(self):
+                    git = Git(self, self.recipe_folder, excluded=["docs/*"])
+                    self.output.info("DIRTY: {}".format(git.is_dirty()))
+                    self.output.info("INCLUDED: {}".format(git.included_files()))
+            """)
+        c = TestClient()
+        c.save({"conanfile.py": conanfile})
+        c.init_git_repo()
+        # Only in the index, as not every filesystem allows creating this file
+        blob = subprocess.check_output(["git", "hash-object", "-w", "conanfile.py"],
+                                       cwd=c.current_folder).strip()
+        subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=c.current_folder,
+                       input=b"100644 " + blob + b"\tdocs/espa\xf1a.txt\0", check=True)
+        c.run("export . -vvv")
+        assert "pkg/0.1: DIRTY: False" in c.out
+        assert r"INCLUDED: ['conanfile.py', 'docs/espa\udcf1a.txt']" in c.out
 
 
 @pytest.mark.tool("git")

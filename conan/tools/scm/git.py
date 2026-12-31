@@ -42,13 +42,16 @@ class Git:
 
         :return: The console output of the command.
         """
+        return self._run(cmd, hidden_output).strip()
+
+    def _run(self, cmd, hidden_output=None):
         print_cmd = cmd if hidden_output is None else cmd.replace(hidden_output, "<hidden>")
         self._conanfile.output.info(f"RUN: git {print_cmd}", fg=Color.BRIGHT_BLUE)
         with chdir(self._conanfile, self.folder):
             # We tried to use self.conanfile.run(), but it didn't work:
             #  - when using win_bash, crashing because access to .settings (forbidden in source())
             #  - the ``conan source`` command, not passing profiles, buildenv not injected
-            return check_output_runner("git {}".format(cmd)).strip()
+            return check_output_runner("git {}".format(cmd), errors="surrogateescape")
 
     def get_commit(self, repository=False):
         """
@@ -141,16 +144,16 @@ class Git:
         :return: True, if the current folder is dirty. Otherwise, False.
         """
         path = '' if repository else '.'
-        status = self.run(f"-c core.quotePath=false status {path} --short --no-branch "
-                          "--untracked-files").strip()
+        status = self._run(f"-c core.quotePath=false status {path} --short --no-branch "
+                           "--untracked-files").rstrip("\n")
         self._conanfile.output.debug(f"Git status:\n{status}")
         if not self._excluded:
             return bool(status)
         # Parse the status output, line by line, and match it with "_excluded"
-        lines = [line.strip() for line in status.splitlines()]
+        lines = [line.strip(" ") for line in status.split("\n")]
         # line is of the form STATUS PATH, get the path by splitting
         # (Taking into account that STATUS is one word, PATH might be many)
-        lines = [line.split(maxsplit=1)[1].strip('"') for line in lines if line]
+        lines = [line.split(" ", 1)[1].lstrip(" ").strip('"') for line in lines if line]
         lines = [line for line in lines if not any(fnmatch.fnmatch(line, p) for p in self._excluded)]
         self._conanfile.output.debug(f"Filtered git status: {lines}")
         return bool(lines)
