@@ -141,7 +141,8 @@ class Git:
         :return: True, if the current folder is dirty. Otherwise, False.
         """
         path = '' if repository else '.'
-        status = self.run(f"status {path} --short --no-branch --untracked-files").strip()
+        status = self.run(f"-c core.quotePath=false status {path} --short --no-branch "
+                          "--untracked-files").strip()
         self._conanfile.output.debug(f"Git status:\n{status}")
         if not self._excluded:
             return bool(status)
@@ -261,14 +262,13 @@ class Git:
 
     def included_files(self):
         """
-        Run ``git ls-files --full-name --others --cached --exclude-standard`` to the get the list
+        Run ``git ls-files -z --full-name --others --cached --exclude-standard`` to the get the list
         of files not ignored by ``.gitignore``
 
         :return: List of files.
         """
-        files = self.run("ls-files --full-name --others --cached --exclude-standard")
-        files = files.splitlines()
-        return files
+        files = self.run("ls-files -z --full-name --others --cached --exclude-standard")
+        return [f for f in files.split("\0") if f]
 
     def coordinates_to_conandata(self, repository=False):
         """

@@ -141,6 +141,29 @@ class TestGitBasicCapture:
         c.run("export .")
         assert "pkg/0.1: DIRTY: False" in c.out
 
+    def test_git_excluded_non_ascii(self):
+        """
+        https://github.com/conan-io/conan/issues/20689
+        """
+        conanfile = textwrap.dedent("""
+            from conan import ConanFile
+            from conan.tools.scm import Git
+
+            class Pkg(ConanFile):
+                name = "pkg"
+                version = "0.1"
+
+                def export(self):
+                    git = Git(self, self.recipe_folder, excluded=["españa.txt"])
+                    self.output.info("DIRTY: {}".format(git.is_dirty()))
+            """)
+        c = TestClient()
+        c.save({"conanfile.py": conanfile})
+        c.init_git_repo()
+        c.save({"españa.txt": "new"})
+        c.run("export .")
+        assert "pkg/0.1: DIRTY: False" in c.out
+
 
 @pytest.mark.tool("git")
 class TestGitCaptureSCM:
@@ -1156,6 +1179,35 @@ class TestGitIncluded:
         c.init_git_repo()
         c.run("create .")
         assert "SOURCES: ['myfile.other']!!" in c.out
+
+    def test_git_included_non_ascii(self):
+        """
+        https://github.com/conan-io/conan/issues/20689
+        """
+        conanfile = textwrap.dedent("""
+            import os
+            import shutil
+            from conan import ConanFile
+            from conan.tools.scm import Git
+
+            class Pkg(ConanFile):
+                name = "pkg"
+                version = "0.1"
+
+                def export_sources(self):
+                    for i in Git(self).included_files():
+                        shutil.copy2(i, os.path.join(self.export_sources_folder, i))
+
+                def source(self):
+                    self.output.info("SOURCES: {}!!".format(sorted(os.listdir("."))))
+            """)
+
+        c = TestClient()
+        c.save({"conanfile.py": conanfile,
+                "españa.txt": "test"})
+        c.init_git_repo()
+        c.run("create .")
+        assert "SOURCES: ['conanfile.py', 'españa.txt']!!" in c.out
 
 
 def test_capture_git_tag():
